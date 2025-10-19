@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/petListFragment">
+
+    <fragment
+        android:id="@+id/petListFragment"
+        android:name="com.example.petpatrol.ui.PetListFragment"
+        android:label="Pet List">
+        <action
+            android:id="@+id/action_list_to_item"
+            app:destination="@id/petItemFragment"/>
+    </fragment>
+
+    <fragment
+        android:id="@+id/petItemFragment"
+        android:name="com.example.petpatrol.ui.item.PetItemFragment"
+        android:label="Pet Details">
+        <argument
+            android:name="entryId"
+            app:argType="string"
+            app:nullable="true"/>
+    </fragment>
+</navigation>

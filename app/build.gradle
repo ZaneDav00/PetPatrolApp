@@ -1,0 +1,80 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.kapt)   // needed for Room compiler
+}
+
+android {
+    namespace 'com.example.petpatrol'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.petpatrol"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        viewBinding true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+
+    kapt {
+        correctErrorTypes = true
+        useBuildCache = true
+        showProcessorStats = true
+    }
+}
+
+dependencies {
+    // --- Core + UI ---
+    implementation libs.androidx.core
+    implementation libs.androidx.appcompat
+    implementation libs.material
+    implementation libs.androidx.constraintlayout
+    implementation libs.androidx.activity.ktx
+
+    // --- Fragments + Navigation ---
+    implementation libs.androidx.fragment.ktx
+    implementation libs.androidx.navigation.fragment.ktx
+    implementation libs.androidx.navigation.ui.ktx
+
+    // --- Room (persistence) ---
+    implementation libs.androidx.room.ktx
+    kapt libs.androidx.room.compiler
+    // Remove this — it’s not a valid library:
+    // implementation libs.androidx.room.common.jvm
+
+    // --- Lifecycle (ViewModel / LiveData) ---
+    implementation libs.androidx.lifecycle.viewmodel.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
+
+    // --- Google Play Services (Maps + Location) ---
+    implementation libs.google.play.services.location
+    implementation libs.google.play.services.maps
+
+    // --- Fix kapt + Room Kotlin metadata mismatch ---
+    implementation "org.jetbrains.kotlinx:kotlinx-metadata-jvm:0.9.0"
+
+    // --- Testing ---
+    testImplementation libs.junit
+    androidTestImplementation libs.androidx.junit
+    androidTestImplementation libs.androidx.espresso.core
+}

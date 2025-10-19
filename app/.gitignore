@@ -1,0 +1,31 @@
+/build
+# Ignore local configuration files
+local.properties
+*.iml
+.gradle/
+/captures
+.externalNativeBuild
+.cxx
+
+# Android Studio specific
+.idea/
+*.apk
+*.ap_
+*.dex
+*.class
+*.log
+*.lock
+*.orig
+*.tmp
+*.swp
+*.keystore
+*.jks
+
+# Ignore API key file
+app/src/main/res/values/api.xml
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
