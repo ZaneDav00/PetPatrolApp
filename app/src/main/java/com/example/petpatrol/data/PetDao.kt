@@ -21,4 +21,8 @@ interface PetDao {
 
     @Delete
     suspend fun delete(entry: PetEntry)
+    
+    @Query("DELETE FROM pet_entries WHERE id = :id")
+    suspend fun deleteById(id: UUID)
+
 }

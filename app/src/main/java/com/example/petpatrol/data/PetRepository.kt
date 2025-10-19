@@ -12,5 +12,9 @@ class PetRepository(private val db: PetDatabase) {
 
     suspend fun get(id: UUID): PetEntry? = dao.getById(id)
     suspend fun save(e: PetEntry) = dao.upsert(e)
-    suspend fun delete(e: PetEntry) = dao.delete(e)
+
+
+
+    suspend fun deleteById(id: UUID) = db.petDao().deleteById(id)
+
 }

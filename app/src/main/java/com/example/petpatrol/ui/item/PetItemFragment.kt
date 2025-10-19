@@ -17,6 +17,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
 import com.example.petpatrol.R
 import com.example.petpatrol.databinding.FragmentPetItemBinding
 import com.google.android.gms.location.LocationServices
@@ -41,18 +42,22 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
     private val flp by lazy { LocationServices.getFusedLocationProviderClient(requireContext()) }
     private var photoUri: Uri? = null
 
+    // Prevent autosave when we're deleting
+    private var isDeleting = false
+
+    // The entry id passed when editing; null means "new"
+    private var argEntryId: UUID? = null
+
     private fun hasFineLocation() =
         ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
 
-    // Request location then capture
     private val perms = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
         if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) captureLocation()
     }
 
-    // Lazy request for camera permission
     private val cameraPerm = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -67,7 +72,7 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
         if (success && photoUri != null) {
             val uri = photoUri!!
             vm.update { it.copy(photoUri = uri.toString()) }
-            lifecycleScope.launch { vm.save() }
+            viewLifecycleOwner.lifecycleScope.launch { vm.save() }
             b.photoThumb.setImageURI(uri)
         } else {
             photoUri = null // cleanup if cancelled
@@ -90,9 +95,16 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
             requireContext(), R.array.status_options, android.R.layout.simple_spinner_dropdown_item
         )
 
-        // Observe the entry and populate UI. Detach text watchers to avoid loops while setting text.
+        // Load-or-new
+        arguments?.getString("entryId")?.let {
+            argEntryId = UUID.fromString(it)
+            vm.load(argEntryId!!)
+        }
+
+        // Observe & populate
         vm.entry.observe(viewLifecycleOwner) { e ->
             detachInputListeners()
+
             if (b.titleInput.text.toString() != e.title) b.titleInput.setText(e.title)
             if (b.addressInput.text.toString() != e.address) b.addressInput.setText(e.address)
             if (b.breedInput.text.toString() != e.breed) b.breedInput.setText(e.breed)
@@ -112,30 +124,48 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
                 if (idx != null) b.statusSpinner.setSelection(idx)
             }
 
-            // Show Delete only if editing an existing entry
-            b.deleteButton.visibility = if (arguments?.getString("entryId") != null) View.VISIBLE else View.GONE
+            // Delete only visible/enabled when the loaded entity matches the arg id (edit mode)
+            val canDelete = argEntryId != null && e.id == argEntryId
+            b.deleteButton.visibility = if (canDelete) View.VISIBLE else View.GONE
+            b.deleteButton.isEnabled = canDelete
+
             attachInputListeners()
         }
 
-        // Load-or-new
-        arguments?.getString("entryId")?.let { vm.load(UUID.fromString(it)) }
-
         // Date picker
+        // Date picker — preserve the existing time-of-day (HH:mm) when changing the calendar date
         b.dateButton.setOnClickListener {
-            val cal = Calendar.getInstance().apply { timeInMillis = vm.entry.value!!.date }
-            DatePickerDialog(requireContext(), { _, y, m, d ->
-                vm.update { it.copy(date = GregorianCalendar(y, m, d).timeInMillis) }
-            }, cal[Calendar.YEAR], cal[Calendar.MONTH], cal[Calendar.DAY_OF_MONTH]).show()
+            val current = Calendar.getInstance().apply { timeInMillis = vm.entry.value!!.date }
+            val currentHour = current.get(Calendar.HOUR_OF_DAY)
+            val currentMinute = current.get(Calendar.MINUTE)
+
+            DatePickerDialog(
+                requireContext(),
+                { _, y, m, d ->
+                    val updated = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, y)
+                        set(Calendar.MONTH, m)
+                        set(Calendar.DAY_OF_MONTH, d)
+                        set(Calendar.HOUR_OF_DAY, currentHour)  // preserve time
+                        set(Calendar.MINUTE, currentMinute)     // preserve time
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    vm.update { it.copy(date = updated.timeInMillis) }
+                },
+                current.get(Calendar.YEAR),
+                current.get(Calendar.MONTH),
+                current.get(Calendar.DAY_OF_MONTH)
+            ).show()
         }
+
 
         // Spinner selections update model
         b.speciesSpinner.setOnItemSelectedListenerCompat { value -> vm.update { it.copy(species = value) } }
         b.statusSpinner.setOnItemSelectedListenerCompat { value -> vm.update { it.copy(status = value) } }
 
-        // GPS capture and map
-        b.getGpsButton.setOnClickListener {
-            perms.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
-        }
+        // GPS & Map
+        b.getGpsButton.setOnClickListener { perms.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)) }
         b.showMapButton.setOnClickListener {
             vm.entry.value?.let { e ->
                 if (e.latitude != null && e.longitude != null) {
@@ -150,7 +180,7 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
             }
         }
 
-        // Photo capture (FileProvider → TakePicture)
+        // Camera
         b.takePhotoButton.setOnClickListener {
             if (ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED
@@ -168,14 +198,14 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
             }
         }
 
-        // Tap thumbnail to zoom
+        // Zoom
         b.photoThumb.setOnClickListener {
             vm.entry.value?.photoUri?.let { uri ->
                 ImageZoomDialogFragment.new(uri).show(parentFragmentManager, "zoom")
             }
         }
 
-        // Share summary
+        // Share
         b.shareButton.setOnClickListener {
             val e = vm.entry.value!!
             val whenStr = SimpleDateFormat("HH:mm 'on' d MMM yyyy", Locale.getDefault()).format(Date(e.date))
@@ -189,11 +219,21 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
             })
         }
 
-        // Delete
+        // Delete (by ID) — and skip autosave during navigation away
         b.deleteButton.setOnClickListener {
-            lifecycleScope.launch {
-                vm.delete()
-                requireActivity().onBackPressedDispatcher.onBackPressed()
+            val id = argEntryId ?: return@setOnClickListener
+            b.deleteButton.isEnabled = false
+            isDeleting = true
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    vm.deleteById(id) // ID-based delete to avoid stale in-memory object
+                    Toast.makeText(requireContext(), "Entry deleted", Toast.LENGTH_SHORT).show()
+                } catch (t: Throwable) {
+                    isDeleting = false
+                    Toast.makeText(requireContext(), "Delete failed: ${t.message}", Toast.LENGTH_SHORT).show()
+                } finally {
+                    findNavController().navigateUp()
+                }
             }
         }
     }
@@ -222,7 +262,7 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
         flp.lastLocation.addOnSuccessListener { loc ->
             loc?.let {
                 vm.update { it.copy(latitude = loc.latitude, longitude = loc.longitude) }
-                lifecycleScope.launch { vm.save() }
+                viewLifecycleOwner.lifecycleScope.launch { vm.save() }
                 b.gpsText.text = "GPS: ${loc.latitude}, ${loc.longitude}"
             }
         }
@@ -230,9 +270,10 @@ class PetItemFragment : Fragment(R.layout.fragment_pet_item) {
 
     override fun onPause() {
         super.onPause()
-        vm.save() // Persist on leave (spec requirement)
+        if (!isDeleting && vm.shouldSaveCurrent()) {
+            vm.save()
+        }
     }
-
     override fun onDestroyView() {
         super.onDestroyView()
         _b = null

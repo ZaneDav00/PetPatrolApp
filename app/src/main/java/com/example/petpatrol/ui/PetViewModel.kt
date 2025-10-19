@@ -10,6 +10,7 @@ import com.example.petpatrol.data.PetEntry
 import com.example.petpatrol.data.PetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 
 /**
@@ -32,7 +33,9 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     /** Delete a single entry (edit screen's Delete button). */
     fun delete(entry: PetEntry) {
         viewModelScope.launch(Dispatchers.IO) {
-            repo.delete(entry)
+        }
+        fun deleteById(id: UUID) {
+            viewModelScope.launch(Dispatchers.IO) { repo.deleteById(id) }
         }
     }
 }

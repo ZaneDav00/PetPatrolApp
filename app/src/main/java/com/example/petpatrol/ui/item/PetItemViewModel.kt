@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 
+
 /**
  * PetPatrol — PetItemViewModel
  * Purpose: Holds a single PetEntry for create/edit screen. Persists via Repository.
@@ -25,6 +26,15 @@ class PetItemViewModel(app: Application) : AndroidViewModel(app) {
     // Default instance means "New" mode; becomes DB value when load() is called.
     private val _entry = MutableLiveData(PetEntry())
     val entry: LiveData<PetEntry> get() = _entry
+
+    private fun PetEntry.isMeaningful(): Boolean {
+        return title.isNotBlank() ||
+                address.isNotBlank() ||
+                breed.isNotBlank() ||
+                markings.isNotBlank() ||
+                photoUri != null ||
+                (latitude != null && longitude != null)
+    }
 
 
     /** Load an existing entry by ID (edit mode). */
@@ -44,15 +54,16 @@ class PetItemViewModel(app: Application) : AndroidViewModel(app) {
     /** Upsert into Room. */
     fun save() {
         viewModelScope.launch(Dispatchers.IO) {
-            _entry.value?.let { repo.save(it) }
+            _entry.value?.let { if (it.isMeaningful()) repo.save(it) }
         }
     }
 
+    fun shouldSaveCurrent(): Boolean = _entry.value?.isMeaningful() == true
 
-    /** Delete from Room. */
-    fun delete() {
-        viewModelScope.launch(Dispatchers.IO) {
-            _entry.value?.let { repo.delete(it) }
-        }
+    fun deleteById(id: UUID) {
+        viewModelScope.launch(Dispatchers.IO) { repo.deleteById(id) }
     }
+
+
+
 }
